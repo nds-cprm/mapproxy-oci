@@ -32,7 +32,7 @@ services:
     logging: *logging
 
   mapproxy:
-    image: ${MAPPROXY_IMAGE:-docker.io/ndscprm/mapproxy:7.0.0}
+    image: ${MAPPROXY_IMAGE:-docker.io/ndscprm/mapproxy:8.1.1}
     depends_on:
       couchdb:
         condition: service_healthy

@@ -7,7 +7,7 @@ ARG GDAL_IMAGE_DEVEL=docker.io/ndscprm/gdal:3.12.4-py3.12-devel
 ARG GDAL_IMAGE_PY=docker.io/ndscprm/gdal:3.12.4-py3.12
 
 # default MapProxy version, also read by the CI workflow (keep this format)
-ARG MAPPROXY_VERSION=7.0.0
+ARG MAPPROXY_VERSION=8.1.1
 ARG MAPPROXY_BASE_DIR=/var/lib/mapproxy
 
 

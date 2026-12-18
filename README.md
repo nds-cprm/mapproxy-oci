@@ -13,15 +13,15 @@ Imagem publicada: [`ndscprm/mapproxy`](https://hub.docker.com/r/ndscprm/mapproxy
 
 | Tag | Exemplo | Comportamento |
 |---|---|---|
-| `<versão do MapProxy>` | `7.0.0` | **Móvel**: republicada a cada rebuild da imagem base (ver [Segurança e atualizações](#segurança-e-atualizações)), com as correções de segurança. Recomendada para uso geral |
-| `<versão>-<AAAAMMDD>` | `7.0.0-20261101` | **Imutável**: cada build mantém a sua. Use para fixar uma imagem exata ou para voltar a uma versão anterior |
+| `<versão do MapProxy>` | `8.1.1` | **Móvel**: republicada a cada rebuild da imagem base (ver [Segurança e atualizações](#segurança-e-atualizações)), com as correções de segurança. Recomendada para uso geral |
+| `<versão>-<AAAAMMDD>` | `8.1.1-20261218` | **Imutável**: cada build mantém a sua. Use para fixar uma imagem exata ou para voltar a uma versão anterior |
 
-A tag com data nunca é sobrescrita: um segundo build no mesmo dia (por exemplo, um disparo manual depois do rebuild disparado pela imagem base) recebe `<versão>-<AAAAMMDD>.2`, depois `.3`, e assim por diante. As imagens têm attestations de SBOM e de provenance (`docker buildx imagetools inspect ndscprm/mapproxy:7.0.0 --format '{{ json .SBOM }}'`).
+A tag com data nunca é sobrescrita: um segundo build no mesmo dia (por exemplo, um disparo manual depois do rebuild disparado pela imagem base) recebe `<versão>-<AAAAMMDD>.2`, depois `.3`, e assim por diante. As imagens têm attestations de SBOM e de provenance (`docker buildx imagetools inspect ndscprm/mapproxy:8.1.1 --format '{{ json .SBOM }}'`).
 
 ## Início rápido
 
 ```sh
-docker run -d --name mapproxy -p 8000:8000 ndscprm/mapproxy:7.0.0
+docker run -d --name mapproxy -p 8000:8000 ndscprm/mapproxy:8.1.1
 ```
 
 Sem configuração própria, o container gera uma configuração de exemplo em `/var/lib/mapproxy/config`. **Ela serve só para testes**: tem a página `demo` habilitada e placeholders (`${server}`, `$layer`) que geram avisos no log.
@@ -101,6 +101,8 @@ location / {
 }
 ```
 
+**Não exponha a porta 8000 a clientes que não passem pelo proxy.** No protocolo uwsgi, quem abre a porta define todas as variáveis do pedido, inclusive as variáveis "mágicas" do uWSGI, que carregam e executam outro código (`UWSGI_FILE=exec://<comando>` executa o comando), usam um arquivo do container como corpo do pedido (`UWSGI_POSTFILE`) ou mudam o ambiente do processo. O `uwsgi.conf` da imagem responde **403** a qualquer pedido com `UWSGI_FILE`, `UWSGI_SCRIPT`, `UWSGI_MODULE`, `UWSGI_CALLABLE`, `UWSGI_PYHOME`, `UWSGI_HOME`, `UWSGI_CHDIR`, `UWSGI_SETENV`, `UWSGI_POSTFILE`, `UWSGI_TOUCH_RELOAD`, `UWSGI_CACHE_GET` ou `UWSGI_APPID`, antes de chamar o MapProxy (só `UWSGI_SCHEME`, que muda o esquema das URLs geradas, continua aceita). O nginx só envia as variáveis do `uwsgi_params` e as de `uwsgi_param`. Mesmo assim, deixe a porta acessível só ao proxy: numa rede interna do Compose, sem `ports:`, ou com NetworkPolicy no Kubernetes. Num `uwsgi.conf` próprio, copie as linhas `route-if-not` do [original](src/uwsgi.conf.envsubst).
+
 Para servir **HTTP direto**, sobrescreva `/var/lib/uwsgi/uwsgi.conf` com uma cópia que use `http-socket = :8000` no lugar de `socket`. O healthcheck padrão fala o protocolo uwsgi, então substitua também o `/usr/local/bin/healthcheck` (veja [Healthcheck](#healthcheck)). Outra opção é manter o `socket` e acrescentar um `http-socket` em outra porta.
 
 ### HTTPS, proxies e subcaminho
@@ -147,7 +149,7 @@ Os padrões do [`uwsgi.conf`](src/uwsgi.conf.envsubst) são dimensionados para *
 | `max-requests` | 5000 |
 | `harakiri` | 60 s |
 
-Para outro tamanho de container, monte seu próprio `uwsgi.conf` em `/var/lib/uwsgi/uwsgi.conf`. Variáveis como `UWSGI_PROCESSES` **não** sobrescrevem os valores do arquivo.
+Para outro tamanho de container, monte seu próprio `uwsgi.conf` em `/var/lib/uwsgi/uwsgi.conf`, a partir do da imagem e com as linhas `route-if-not` dele (ver [Rede](#rede)). Variáveis como `UWSGI_PROCESSES` **não** sobrescrevem os valores do arquivo.
 
 ## Healthcheck
 
@@ -167,7 +169,7 @@ O Docker e o Compose **não reiniciam** containers `unhealthy`: o healthcheck s�
 - **Podman:**
   ```sh
   podman run -d --health-cmd healthcheck --health-interval 30s \
-    --health-start-period 15s --health-on-failure restart ndscprm/mapproxy:7.0.0
+    --health-start-period 15s --health-on-failure restart ndscprm/mapproxy:8.1.1
   ```
   No Quadlet (`.container`):
   ```ini
@@ -206,7 +208,7 @@ Para mudar a verificação (por exemplo, ao servir HTTP), substitua `/usr/local/
 ```sh
 docker build -t mapproxy:local .
 # outra versão do MapProxy:
-docker build --build-arg MAPPROXY_VERSION=7.0.0 -t mapproxy:local .
+docker build --build-arg MAPPROXY_VERSION=8.1.1 -t mapproxy:local .
 # sobre um build fixo da imagem base (tag datada, opcionalmente com o digest), como no CI:
 docker build \
     --build-arg GDAL_IMAGE_DEVEL=docker.io/ndscprm/gdal:3.12.4-py3.12-devel-20261026 \
@@ -216,7 +218,7 @@ docker build \
 
 | Build arg | Padrão |
 |---|---|
-| `MAPPROXY_VERSION` | `7.0.0` |
+| `MAPPROXY_VERSION` | `8.1.1` |
 | `GDAL_IMAGE_DEVEL` | `docker.io/ndscprm/gdal:3.12.4-py3.12-devel` (estágio de build) |
 | `GDAL_IMAGE_PY` | `docker.io/ndscprm/gdal:3.12.4-py3.12` (imagem final) |
 | `MAPPROXY_BASE_DIR` | `/var/lib/mapproxy` |
@@ -255,7 +257,7 @@ O `pip` 26.2.2 (versão verificada em 20/10/2026) traz cópias embutidas (*vendo
 Essa decisão será revista quando sair um `pip` com as dependências embutidas atualizadas. O `pip` vem da imagem base `ndscprm/gdal`, então ele é atualizado quando uma nova versão dela trouxer um `pip` novo, o que o rebuild disparado por ela incorpora. Se a sua política de segurança não aceitar esses achados, uma imagem derivada pode remover o `pip`:
 
 ```dockerfile
-FROM ndscprm/mapproxy:7.0.0
+FROM ndscprm/mapproxy:8.1.1
 USER 0
 RUN /opt/geosgb/venv/bin/python -m pip uninstall -y pip && \
     rm -rf /usr/local/lib/python3*/ensurepip

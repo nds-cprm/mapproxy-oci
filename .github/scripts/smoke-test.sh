@@ -4,7 +4,8 @@
 # (arbitrary UID, read-only root filesystem with a writable /tmp) with an empty, writable HOME, as the image
 # has no configuration, waits for the healthcheck (uWSGI ping answered by a worker), checks that the
 # /docker-entrypoint.d scripts ran and requests the WMS and WMTS capabilities of the base configuration they
-# created through the WSGI application (port 8000 speaks the uwsgi protocol, not HTTP). Then checks that the
+# created through the WSGI application (port 8000 speaks the uwsgi protocol, not HTTP). Checks that requests
+# in the uwsgi protocol that carry uWSGI magic variables are refused. Then checks that the
 # base configuration is created with nothing written to the stdout of the container command, and that the
 # container does not start with no configuration and a read-only HOME.
 set -eu
@@ -82,6 +83,49 @@ def get(path, query, expected):
 
 get('/service', 'SERVICE=WMS&REQUEST=GetCapabilities', b'<WMS_Capabilities')
 get('/wmts/1.0.0/WMTSCapabilities.xml', '', b'<Capabilities')
+EOF
+
+# requests in the uwsgi protocol to the port: a plain one is served, and one that carries a uWSGI "magic"
+# variable (which would load other code, e.g. UWSGI_FILE=exec://<command>) gets 403 from the routes of
+# uwsgi.conf, before the app is called
+echo "## uwsgi protocol: magic variables refused"
+"$DOCKER" exec -i "$NAME" python3 - << 'EOF' || fail "uwsgi magic variables"
+import os
+import socket
+import struct
+import sys
+
+
+def request(extra):
+    env = {'REQUEST_METHOD': 'GET', 'PATH_INFO': '/service', 'QUERY_STRING': 'SERVICE=WMS&REQUEST=GetCapabilities',
+           'SERVER_NAME': 'localhost', 'SERVER_PORT': '80', 'SERVER_PROTOCOL': 'HTTP/1.1', 'SCRIPT_NAME': ''}
+    env.update(extra)
+    body = b''.join(struct.pack('<H', len(k)) + k + struct.pack('<H', len(v)) + v
+                    for k, v in ((k.encode(), v.encode()) for k, v in env.items()))
+    with socket.create_connection(('127.0.0.1', 8000), timeout=10) as s:
+        s.sendall(struct.pack('<BHB', 0, len(body), 0) + body)
+        response = b''
+        while chunk := s.recv(65536):
+            response += chunk
+    return response.split(b'\r\n', 1)[0].decode()
+
+
+failed = False
+status = request({})
+print('plain request:', status)
+failed |= ' 200 ' not in status
+marker = '/tmp/uwsgi-magic-test'
+for name, value in [('UWSGI_FILE', f'exec://touch {marker}'), ('UWSGI_SCRIPT', 'os'), ('UWSGI_MODULE', 'os'),
+                    ('UWSGI_CALLABLE', 'x'), ('UWSGI_PYHOME', '/tmp'), ('UWSGI_HOME', '/tmp'),
+                    ('UWSGI_CHDIR', '/tmp'), ('UWSGI_SETENV', 'A=1'), ('UWSGI_POSTFILE', '/etc/passwd'),
+                    ('UWSGI_TOUCH_RELOAD', '/tmp/x'), ('UWSGI_CACHE_GET', 'x'), ('UWSGI_APPID', 'x')]:
+    status = request({name: value, 'SCRIPT_NAME': '/magic'})
+    print(f'{name}: {status}')
+    failed |= ' 403 ' not in status
+if os.path.exists(marker):
+    print(f'{marker} created: UWSGI_FILE ran a command', file=sys.stderr)
+    failed = True
+sys.exit(failed)
 EOF
 
 # without a configuration (empty, writable HOME), 20-mapproxy.sh creates the base one; its messages and

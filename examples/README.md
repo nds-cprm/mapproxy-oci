@@ -38,7 +38,7 @@ services:
   # Prepares the cache volume for the image user (UID 1000, GID 0).
   # Runs once and exits; mapproxy only starts after it succeeds.
   cache-init:
-    image: ${MAPPROXY_IMAGE:-docker.io/ndscprm/mapproxy:7.0.0}
+    image: ${MAPPROXY_IMAGE:-docker.io/ndscprm/mapproxy:8.1.1}
     user: "0:0"
     entrypoint: ["sh", "-c", "chown 1000:0 /cache && chmod 2775 /cache"]
     volumes:
@@ -47,7 +47,7 @@ services:
     logging: *logging
 
   mapproxy:
-    image: ${MAPPROXY_IMAGE:-docker.io/ndscprm/mapproxy:7.0.0}
+    image: ${MAPPROXY_IMAGE:-docker.io/ndscprm/mapproxy:8.1.1}
     depends_on:
       cache-init:
         condition: service_completed_successfully
