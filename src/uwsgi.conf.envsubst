@@ -7,6 +7,26 @@ chdir = ${MAPPROXY_BASE_DIR}
 wsgi-file = ${MAPPROXY_BASE_DIR}/app.py
 socket = 0.0.0.0:8000
 
+# In the uwsgi protocol, the client sets every request variable, including the
+# uWSGI "magic" ones, which load and run other code (UWSGI_FILE=exec://<command>
+# runs the command), use a file of the container as the request body
+# (UWSGI_POSTFILE) or change the process environment. Requests that carry any
+# of them get 403 before the app is called. nginx only sends the variables of
+# uwsgi_params, so this guards the port against clients that reach it without
+# the proxy. UWSGI_SCHEME (http/https of the generated URLs) stays allowed.
+route-if-not = empty:${UWSGI_FILE} break:403 Forbidden
+route-if-not = empty:${UWSGI_SCRIPT} break:403 Forbidden
+route-if-not = empty:${UWSGI_MODULE} break:403 Forbidden
+route-if-not = empty:${UWSGI_CALLABLE} break:403 Forbidden
+route-if-not = empty:${UWSGI_PYHOME} break:403 Forbidden
+route-if-not = empty:${UWSGI_HOME} break:403 Forbidden
+route-if-not = empty:${UWSGI_CHDIR} break:403 Forbidden
+route-if-not = empty:${UWSGI_SETENV} break:403 Forbidden
+route-if-not = empty:${UWSGI_POSTFILE} break:403 Forbidden
+route-if-not = empty:${UWSGI_TOUCH_RELOAD} break:403 Forbidden
+route-if-not = empty:${UWSGI_CACHE_GET} break:403 Forbidden
+route-if-not = empty:${UWSGI_APPID} break:403 Forbidden
+
 single-interpreter = true
 die-on-term = true
 need-app = true
